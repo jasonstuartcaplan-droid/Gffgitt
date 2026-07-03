@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pool Tournament — Double Elimination</title>
+<style>
+  :root {
+    --felt: #0b5d3a;
+    --felt-dark: #073c26;
+    --wood: #3e2723;
+    --wood-light: #6d4c41;
+    --gold: #d4af37;
+    --cream: #f5f0e6;
+    --ink: #1a1a1a;
+    --win-green: #2e7d32;
+    --loss-red: #c62828;
+    --card-bg: #ffffff;
+    --line: #cfcabb;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+  }
+  body {
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(ellipse at top, #145c38 0%, var(--felt-dark) 70%);
+    color: var(--cream);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1, h2, h3 { margin: 0; }
+  .app {
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  header.top {
+    text-align: center;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 3px solid var(--gold);
+  }
+  header.top h1 {
+    font-size: 2.1em;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  }
+  header.top .ball {
+    display: inline-block;
+    font-size: 0.9em;
+  }
+  header.top p {
+    margin-top: 6px;
+    opacity: 0.85;
+    font-size: 0.95em;
+  }
+
+  /* --- Setup screen --- */
+  .setup-panel {
+    background: var(--wood);
+    border: 6px solid var(--wood-light);
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 640px;
+    margin: 30px auto;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .setup-panel h2 {
+    color: var(--gold);
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .player-count-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .player-count-row label { font-weight: 600; }
+  .player-count-row select {
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: none;
+    font-size: 1em;
+  }
+  .player-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .player-inputs input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 2px solid var(--wood-light);
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 0.95em;
+  }
+  .player-inputs .p-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .player-inputs .p-num {
+    color: var(--gold);
+    font-weight: bold;
+    width: 22px;
+    text-align: right;
+  }
+  .setup-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+  }
+  button {
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 1em;
+    transition: transform 0.08s ease, box-shadow 0.15s ease;
+  }
+  button:hover { transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  .btn-primary {
+    background: linear-gradient(180deg, var(--gold), #b8912b);
+    color: #2b2100;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+  }
+  .btn-secondary {
+    background: #555;
+    color: var(--cream);
+  }
+  .btn-danger {
+    background: var(--loss-red);
+    color: white;
+  }
+  .btn-small {
+    padding: 6px 12px;
+    font-size: 0.85em;
+  }
+
+  /* --- Tournament header bar --- */
+  .tourney-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 10px;
+    padding: 10px 16px;
+    margin-bottom: 18px;
+  }
+  .tourney-bar .status {
+    font-weight: 600;
+    color: var(--gold);
+  }
+
+  /* --- Bracket layout --- */
+  .brackets-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+  }
+  .bracket-section {
+    background: rgba(0,0,0,0.2);
+    border-radius: 12px;
+    padding: 16px;
+    overflow-x: auto;
+  }
+  .bracket-section h3 {
+    color: var(--gold);
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(212,175,55,0.4);
+  }
+  .rounds-row {
+    display: flex;
+    gap: 40px;
+    min-width: max-content;
+    padding-bottom: 10px;
+  }
+  .round-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 24px;
+    min-width: 210px;
+  }
+  .round-col .round-label {
+    text-align: center;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--gold);
+    opacity: 0.85;
+    margin-bottom: 4px;
+  }
+  .match-card {
+    background: var(--card-bg);
+    color: var(--ink);
+    border-radius: 8px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+    overflow: hidden;
+    border: 2px solid var(--line);
+    position: relative;
+  }
+  .match-card.final-card {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0,0,0,0.35);
+  }
+  .match-card .match-id {
+    font-size: 0.7em;
+    color: #888;
+    padding: 3px 8px;
+    background: #f0ede3;
+    border-bottom: 1px solid var(--line);
+  }
+  .slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .slot:last-child { border-bottom: none; }
+  .slot.empty { color: #aaa; font-style: italic; }
+  .slot.winner { background: #e8f5e9; font-weight: 700; color: var(--win-green); }
+  .slot.loser { background: #fdecea; color: var(--loss-red); text-decoration: line-through; opacity: 0.75; }
+  .slot .name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.92em;
+  }
+  .slot .pick-btn {
+    padding: 4px 8px;
+    font-size: 0.75em;
+    border-radius: 5px;
+    background: var(--felt);
+    color: white;
+  }
+  .slot .pick-btn:hover { background: #0e7c4c; }
+  .slot .pick-btn:disabled {
+    background: #ccc;
+    color: #888;
+    cursor: not-allowed;
+  }
+  .trophy { margin-left: 4px; }
+
+  /* --- Champion banner --- */
+  .champion-banner {
+    text-align: center;
+    background: linear-gradient(180deg, #fff8e1, #ffe9a8);
+    color: #4a3200;
+    border: 4px solid var(--gold);
+    border-radius: 14px;
+    padding: 30px;
+    margin: 20px 0;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+  .champion-banner h2 {
+    font-size: 2.4em;
+    margin-bottom: 8px;
+  }
+  .champion-banner .sub {
+    font-size: 1.1em;
+    opacity: 0.85;
+  }
+
+  .footer-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    .player-inputs { grid-template-columns: 1fr; }
+    header.top h1 { font-size: 1.5em; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1><span class="ball">🎱</span> Pool Tournament <span class="ball">🎱</span></h1>
+    <p>Double-elimination bracket for 4&ndash;10 randomized players</p>
+  </header>
+
+  <!-- SETUP SCREEN -->
+  <div id="setup-screen" class="setup-panel">
+    <h2>Set Up the Tournament</h2>
+    <div class="player-count-row">
+      <label for="player-count">Number of players:</label>
+      <select id="player-count"></select>
+    </div>
+    <div class="player-inputs" id="player-inputs"></div>
+    <div class="setup-actions">
+      <button class="btn-secondary" id="randomize-names-btn">Shuffle Sample Names</button>
+      <button class="btn-primary" id="start-btn">Randomize &amp; Start</button>
+    </div>
+  </div>
+
+  <!-- TOURNAMENT SCREEN -->
+  <div id="tourney-screen" class="hidden">
+    <div class="tourney-bar">
+      <div class="status" id="status-line">Winners Bracket in progress</div>
+      <div>
+        <button class="btn-danger btn-small" id="reset-btn">Reset / New Tournament</button>
+      </div>
+    </div>
+
+    <div id="champion-banner-wrap"></div>
+
+    <div class="brackets-wrap">
+      <div class="bracket-section">
+        <h3>Winners Bracket</h3>
+        <div class="rounds-row" id="winners-rounds"></div>
+      </div>
+      <div class="bracket-section">
+        <h3>Losers Bracket</h3>
+        <div class="rounds-row" id="losers-rounds"></div>
+      </div>
+      <div class="bracket-section">
+        <h3>Grand Final</h3>
+        <div class="rounds-row" id="finals-rounds"></div>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <button class="btn-danger" id="reset-btn-bottom">Reset / New Tournament</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const SAMPLE_NAMES = [
+    "Minnesota Fats", "Fast Eddie", "The Hustler", "Ace Rack",
+    "Cue Ball Carl", "Lucky Lou", "Nine Ball Nick", "Sharky Sue",
+    "Bank Shot Betty", "Chalk Dust Charlie", "Rail Rider Rosa", "Break Master Bo",
+    "Side Pocket Sam", "Straight Shooter Stan", "Jump Shot Jill", "Corner Pocket Cody"
+  ];
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // ---------------------------------------------------------------------
+  // Setup screen wiring
+  // ---------------------------------------------------------------------
+  const playerCountSelect = document.getElementById("player-count");
+  const playerInputsDiv = document.getElementById("player-inputs");
+  const startBtn = document.getElementById("start-btn");
+  const shuffleNamesBtn = document.getElementById("randomize-names-btn");
+
+  for (let n = 4; n <= 10; n++) {
+    const opt = document.createElement("option");
+    opt.value = n;
+    opt.textContent = n + " players";
+    if (n === 8) opt.selected = true;
+    playerCountSelect.appendChild(opt);
+  }
+
+  function renderPlayerInputs() {
+    const n = parseInt(playerCountSelect.value, 10);
+    const names = shuffle(SAMPLE_NAMES);
+    playerInputsDiv.innerHTML = "";
+    for (let i = 0; i < n; i++) {
+      const row = document.createElement("div");
+      row.className = "p-row";
+      const label = document.createElement("span");
+      label.className = "p-num";
+      label.textContent = (i + 1) + ".";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 24;
+      input.placeholder = "Player " + (i + 1) + " name";
+      input.value = names[i % names.length];
+      input.dataset.idx = i;
+      row.appendChild(label);
+      row.appendChild(input);
+      playerInputsDiv.appendChild(row);
+    }
+  }
+
+  playerCountSelect.addEventListener("change", renderPlayerInputs);
+  shuffleNamesBtn.addEventListener("click", renderPlayerInputs);
+  renderPlayerInputs();
+
+  startBtn.addEventListener("click", function () {
+    const inputs = Array.from(playerInputsDiv.querySelectorAll("input"));
+    const names = inputs.map((inp, i) => (inp.value.trim() || ("Player " + (i + 1))));
+    const uniqueCheck = new Set(names.map(n => n.toLowerCase()));
+    if (uniqueCheck.size !== names.length) {
+      alert("Please make sure all player names are unique.");
+      return;
+    }
+    startTournament(names);
+  });
+
+  // ---------------------------------------------------------------------
+  // Tournament data model
+  //
+  // Double elimination bracket generation:
+  //  - Players randomized into a winners bracket of the next power of 2 size,
+  //    with byes distributed to fill uneven brackets.
+  //  - Standard "loser drops to losers bracket" structure built round by round.
+  //  - Grand final: winner of losers bracket must beat winner of winners
+  //    bracket TWICE (true double elimination) unless winners-bracket champ
+  //    wins the first grand final match, ending it immediately.
+  // ---------------------------------------------------------------------
+
+  let state = null; // the whole tournament state, rebuilt fresh each tournament
+
+  function nextPowerOf2(n) {
+    let p = 1;
+    while (p < n) p *= 2;
+    return p;
+  }
+
+  function buildTournament(playerNames) {
+    const shuffled = shuffle(playerNames);
+    const n = shuffled.length;
+    const bracketSize = nextPowerOf2(n);
+    const byes = bracketSize - n;
+
+    // seed slots: null represents a BYE slot
+    const seeds = shuffled.slice();
+    for (let i = 0; i < byes; i++) seeds.push(null);
+
+    // Standard bracket seeding order (1 vs N, 2 vs N-1 style pairing via
+    // recursive bracket seeding) so byes are spread out reasonably.
+    const order = seedOrder(bracketSize);
+    const seededSlots = order.map(idx => seeds[idx]);
+
+    const matches = []; // flat list of all matches across the whole tournament
+    let matchCounter = 1;
+    function newMatch(bracket, round, roundName) {
+      const m = {
+        id: "M" + (matchCounter++),
+        bracket, // 'W', 'L', or 'F'
+        round,
+        roundName,
+        slotA: null, // { name } or null
+        slotB: null,
+        winner: null, // name of winner
+        loser: null,
+        played: false,
+        feedsWinnerTo: null, // {matchId, slot: 'A'|'B'}
+        feedsLoserTo: null,
+        isBye: false
+      };
+      matches.push(m);
+      return m;
+    }
+
+    // ---- Winners bracket ----
+    const totalWRounds = Math.log2(bracketSize);
+    const wRounds = []; // wRounds[roundIndex] = array of matches
+    // Round 0
+    const round0 = [];
+    for (let i = 0; i < bracketSize / 2; i++) {
+      const m = newMatch("W", 0, "Winners Round 1");
+      m.slotA = seededSlots[i * 2] ? { name: seededSlots[i * 2] } : null;
+      m.slotB = seededSlots[i * 2 + 1] ? { name: seededSlots[i * 2 + 1] } : null;
+      round0.push(m);
+    }
+    wRounds.push(round0);
+    for (let r = 1; r < totalWRounds; r++) {
+      const prev = wRounds[r - 1];
+      const roundMatches = [];
+      const roundName = (r === totalWRounds - 1) ? "Winners Final" : "Winners Round " + (r + 1);
+      for (let i = 0; i < prev.length / 2; i++) {
+        const m = newMatch("W", r, roundName);
+        roundMatches.push(m);
+      }
+      // wire prev round winners into this round
+      for (let i = 0; i < prev.length; i++) {
+        const targetMatch = roundMatches[Math.floor(i / 2)];
+        prev[i].feedsWinnerTo = { matchId: targetMatch.id, slot: (i % 2 === 0) ? "A" : "B" };
+      }
+      wRounds.push(roundMatches);
+    }
+
+    // ---- Losers bracket ----
+    // A standard double-elim losers bracket has 2*(totalWRounds - 1) rounds
+    // (for bracketSize a power of 2). Round pairing alternates between:
+    //   - "drop round": losers from a winners round play each other
+    //   - "consolidation round": winners of previous losers round play
+    //     the newly dropped losers from the next winners round
+    const lRounds = [];
+    const numLRounds = totalWRounds > 1 ? 2 * (totalWRounds - 1) : 0;
+
+    for (let r = 0; r < numLRounds; r++) {
+      const isDropRound = (r % 2 === 0);
+      let count;
+      if (r === 0) {
+        count = bracketSize / 4;
+      } else if (isDropRound) {
+        // drop round pairs up the previous (consolidation) round's winners
+        // against each other, so the match count halves.
+        count = Math.ceil(lRounds[r - 1].length / 2);
+      } else {
+        // consolidation round keeps the same match count as the drop round
+        // that precedes it (each match there gets one fresh WR loser).
+        count = lRounds[r - 1].length;
+      }
+      if (count < 1) count = 1;
+      const roundName = "Losers Round " + (r + 1);
+      const roundMatches = [];
+      for (let i = 0; i < count; i++) {
+        roundMatches.push(newMatch("L", r, roundName));
+      }
+      lRounds.push(roundMatches);
+    }
+
+    // Wire winners-bracket losers into losers bracket.
+    // Round 0 of winners -> Losers round 0 (paired up, drop round)
+    if (lRounds.length > 0) {
+      const wr0 = wRounds[0];
+      const lr0 = lRounds[0];
+      for (let i = 0; i < wr0.length; i++) {
+        const target = lr0[Math.floor(i / 2)];
+        wr0[i].feedsLoserTo = { matchId: target.id, slot: (i % 2 === 0) ? "A" : "B" };
+      }
+    }
+
+    // For winners rounds 1..totalWRounds-1, losers feed into the
+    // corresponding losers "consolidation" round as the fresh incoming side.
+    for (let wr = 1; wr < totalWRounds; wr++) {
+      const lRoundIndex = wr * 2 - 1; // consolidation round index in lRounds
+      if (lRoundIndex >= lRounds.length) continue;
+      const winnersLosers = wRounds[wr];
+      const targetRound = lRounds[lRoundIndex];
+      for (let i = 0; i < winnersLosers.length; i++) {
+        const target = targetRound[Math.min(i, targetRound.length - 1)];
+        winnersLosers[i].feedsLoserTo = { matchId: target.id, slot: "B" };
+      }
+    }
+
+    // Wire losers bracket internal progression:
+    // drop round winners -> consolidation round slot A
+    for (let r = 0; r < lRounds.length; r++) {
+      const isDropRound = (r % 2 === 0);
+      const roundMatches = lRounds[r];
+      if (r + 1 >= lRounds.length) continue; // last losers round winner goes to final, wired later
+      const nextRound = lRounds[r + 1];
+      if (isDropRound) {
+        // drop round winners feed into consolidation round (same count), slot A
+        for (let i = 0; i < roundMatches.length; i++) {
+          const target = nextRound[Math.min(i, nextRound.length - 1)];
+          roundMatches[i].feedsWinnerTo = { matchId: target.id, slot: "A" };
+        }
+      } else {
+        // consolidation round winners feed into next drop round (halved), slot A or B
+        for (let i = 0; i < roundMatches.length; i++) {
+          const target = nextRound[Math.floor(i / 2)];
+          roundMatches[i].feedsWinnerTo = { matchId: target.id, slot: (i % 2 === 0) ? "A" : "B" };
+        }
+      }
+    }
+
+    // ---- Grand Final ----
+    const gf1 = newMatch("F", 0, "Grand Final");
+    const gf2 = newMatch("F", 1, "Grand Final Reset (if necessary)");
+    gf2.isBye = false;
+
+    // Winners bracket champion feeds into GF slot A
+    const wFinal = wRounds[wRounds.length - 1][0];
+    wFinal.feedsWinnerTo = { matchId: gf1.id, slot: "A" };
+
+    // Losers bracket champion feeds into GF slot B
+    if (lRounds.length > 0) {
+      const lFinal = lRounds[lRounds.length - 1][0];
+      lFinal.feedsWinnerTo = { matchId: gf1.id, slot: "B" };
+    } else {
+      // Edge case: bracketSize 2 shouldn't really occur since min players is 4,
+      // but guard anyway.
+    }
+
+    gf1.feedsWinnerTo = { matchId: gf2.id, slot: null }; // special-cased in resolveMatch
+    gf1.feedsLoserTo = null;
+
+    const tournamentState = {
+      players: shuffled,
+      bracketSize,
+      byes,
+      matches,
+      wRounds,
+      lRounds,
+      gf1,
+      gf2,
+      champion: null,
+      grandFinalReset: false
+    };
+
+    applyByes(tournamentState);
+    return tournamentState;
+  }
+
+  // Recursive standard bracket seeding order, e.g. for 8: [0,7,3,4,1,6,2,5]-ish
+  // pairing that separates top seeds. Since our players are pre-shuffled
+  // randomly, exact seeding position doesn't matter for fairness, but this
+  // spreads BYEs evenly across the bracket instead of clustering them.
+  function seedOrder(size) {
+    if (size === 1) return [0];
+    const half = seedOrder(size / 2);
+    const result = [];
+    for (const idx of half) {
+      result.push(idx);
+      result.push(size - 1 - idx);
+    }
+    return result;
+  }
+
+  function findMatch(t, id) {
+    return t.matches.find(m => m.id === id);
+  }
+
+  // Auto-resolve any match where one slot is a real player and the other
+  // is a BYE (null placeholder position that will never be filled).
+  function applyByes(t) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const m of t.matches) {
+        if (m.played) continue;
+        if (m.bracket === "F") continue; // finals never have byes
+        // A slot is truly "empty forever" only if it's null AND nothing can
+        // still feed into it. We detect that by checking whether any other
+        // match's feedsWinnerTo/feedsLoserTo points here and hasn't played.
+        if (m.slotA !== null && m.slotB === null && !hasIncomingFeed(t, m, "B") && !m.played) {
+          autoWin(t, m, "A");
+          changed = true;
+        } else if (m.slotB !== null && m.slotA === null && !hasIncomingFeed(t, m, "A") && !m.played) {
+          autoWin(t, m, "B");
+          changed = true;
+        } else if (m.slotA === null && m.slotB === null &&
+                   !hasIncomingFeed(t, m, "A") && !hasIncomingFeed(t, m, "B") && !m.played) {
+          // Both sides are permanently empty (e.g. two BYE-produced "phantom"
+          // losers collided into the same losers-bracket slot). Nobody ever
+          // plays this match, so mark it resolved-empty and let it fall out
+          // of the bracket; matches that feed off of it treat it as settled.
+          m.played = true;
+          m.isBye = true;
+          m.winner = null;
+          m.loser = null;
+          changed = true;
+        }
+      }
+    }
+  }
+
+  function hasIncomingFeed(t, match, slot) {
+    for (const m of t.matches) {
+      if (m.feedsWinnerTo && m.feedsWinnerTo.matchId === match.id && m.feedsWinnerTo.slot === slot && !m.played) return true;
+      if (m.feedsLoserTo && m.feedsLoserTo.matchId === match.id && m.feedsLoserTo.slot === slot && !m.played) return true;
+    }
+    return false;
+  }
+
+  function autoWin(t, match, winningSlot) {
+    match.played = true;
+    match.isBye = true;
+    const winnerObj = winningSlot === "A" ? match.slotA : match.slotB;
+    match.winner = winnerObj.name;
+    match.loser = null;
+    propagate(t, match);
+  }
+
+  function propagate(t, match) {
+    if (match.feedsWinnerTo) {
+      const target = findMatch(t, match.feedsWinnerTo.matchId);
+      if (target) {
+        if (match.bracket === "F" && match === t.gf1) {
+          // special-cased in recordResult
+        } else {
+          const slot = match.feedsWinnerTo.slot;
+          if (slot === "A") target.slotA = { name: match.winner };
+          else if (slot === "B") target.slotB = { name: match.winner };
+        }
+      }
+    }
+    if (match.feedsLoserTo && match.loser) {
+      const target = findMatch(t, match.feedsLoserTo.matchId);
+      if (target) {
+        const slot = match.feedsLoserTo.slot;
+        if (slot === "A") target.slotA = { name: match.loser };
+        else if (slot === "B") target.slotB = { name: match.loser };
+      }
+    }
+  }
+
+  function recordResult(t, matchId, winnerSlot) {
+    const m = findMatch(t, matchId);
+    if (!m || m.played) return;
+    if (!m.slotA || !m.slotB) return; // both slots must be filled
+    const winner = winnerSlot === "A" ? m.slotA.name : m.slotB.name;
+    const loser = winnerSlot === "A" ? m.slotB.name : m.slotA.name;
+    m.played = true;
+    m.winner = winner;
+    m.loser = loser;
+
+    if (m === t.gf1) {
+      if (winner === m.slotA.name && winnerSlot === "A") {
+        // Winners-bracket champion won the grand final outright -> tournament over
+        t.champion = winner;
+        t.gf2.isBye = true; // mark as not needed
+      } else {
+        // Losers-bracket champion forced a reset match
+        t.grandFinalReset = true;
+        t.gf2.slotA = { name: m.slotA.name };
+        t.gf2.slotB = { name: m.slotB.name };
+      }
+    } else if (m === t.gf2) {
+      t.champion = winner;
+    } else {
+      propagate(t, m);
+    }
+
+    applyByes(t);
+  }
+
+  // ---------------------------------------------------------------------
+  // Rendering
+  // ---------------------------------------------------------------------
+  const setupScreen = document.getElementById("setup-screen");
+  const tourneyScreen = document.getElementById("tourney-screen");
+  const winnersRoundsDiv = document.getElementById("winners-rounds");
+  const losersRoundsDiv = document.getElementById("losers-rounds");
+  const finalsRoundsDiv = document.getElementById("finals-rounds");
+  const statusLine = document.getElementById("status-line");
+  const championWrap = document.getElementById("champion-banner-wrap");
+
+  function startTournament(names) {
+    state = buildTournament(names);
+    setupScreen.classList.add("hidden");
+    tourneyScreen.classList.remove("hidden");
+    render();
+  }
+
+  function resetTournament() {
+    state = null;
+    tourneyScreen.classList.add("hidden");
+    setupScreen.classList.remove("hidden");
+    renderPlayerInputs();
+  }
+
+  document.getElementById("reset-btn").addEventListener("click", confirmReset);
+  document.getElementById("reset-btn-bottom").addEventListener("click", confirmReset);
+
+  function confirmReset() {
+    if (confirm("Reset the current tournament and start over?")) {
+      resetTournament();
+    }
+  }
+
+  function slotHtml(match, slotLetter) {
+    const slot = slotLetter === "A" ? match.slotA : match.slotB;
+    const div = document.createElement("div");
+    if (!slot) {
+      div.className = "slot empty";
+      div.textContent = match.played ? "—" : "TBD";
+      return div;
+    }
+    div.className = "slot";
+    const isWinner = match.played && match.winner === slot.name;
+    const isLoser = match.played && match.loser === slot.name;
+    if (isWinner) div.classList.add("winner");
+    if (isLoser) div.classList.add("loser");
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "name";
+    nameSpan.textContent = slot.name;
+    div.appendChild(nameSpan);
+
+    if (isWinner) {
+      const trophy = document.createElement("span");
+      trophy.className = "trophy";
+      trophy.textContent = "🏆";
+      div.appendChild(trophy);
+    } else if (!match.played && match.slotA && match.slotB) {
+      const btn = document.createElement("button");
+      btn.className = "pick-btn";
+      btn.textContent = "Winner";
+      btn.addEventListener("click", function () {
+        recordResult(state, match.id, slotLetter);
+        render();
+      });
+      div.appendChild(btn);
+    }
+    return div;
+  }
+
+  function matchCardHtml(match) {
+    const card = document.createElement("div");
+    card.className = "match-card" + (match.bracket === "F" ? " final-card" : "");
+    const idTag = document.createElement("div");
+    idTag.className = "match-id";
+    idTag.textContent = match.bracket === "F"
+      ? (match === state.gf1 ? "Grand Final" : "Grand Final (Reset)")
+      : match.roundName;
+    card.appendChild(idTag);
+    card.appendChild(slotHtml(match, "A"));
+    card.appendChild(slotHtml(match, "B"));
+    return card;
+  }
+
+  function renderRoundsRow(container, rounds, roundLabelFn) {
+    container.innerHTML = "";
+    rounds.forEach((roundMatches, idx) => {
+      const col = document.createElement("div");
+      col.className = "round-col";
+      const label = document.createElement("div");
+      label.className = "round-label";
+      label.textContent = roundLabelFn(idx, roundMatches);
+      col.appendChild(label);
+      roundMatches.forEach(m => col.appendChild(matchCardHtml(m)));
+      container.appendChild(col);
+    });
+  }
+
+  function render() {
+    renderRoundsRow(winnersRoundsDiv, state.wRounds, (idx, matches) => matches[0] ? matches[0].roundName : ("Round " + (idx + 1)));
+    renderRoundsRow(losersRoundsDiv, state.lRounds, (idx, matches) => matches[0] ? matches[0].roundName : ("Round " + (idx + 1)));
+
+    // Finals column: show gf1 always, gf2 only if reset happened or is in progress
+    const finalMatches = [state.gf1];
+    if (state.grandFinalReset || state.gf2.played) {
+      finalMatches.push(state.gf2);
+    }
+    renderRoundsRow(finalsRoundsDiv, [finalMatches], () => "Grand Final");
+
+    // Status line + champion banner
+    championWrap.innerHTML = "";
+    if (state.champion) {
+      statusLine.textContent = "Tournament complete!";
+      const banner = document.createElement("div");
+      banner.className = "champion-banner";
+      banner.innerHTML = "<h2>🏆 " + escapeHtml(state.champion) + " 🏆</h2>" +
+        "<div class='sub'>Tournament Champion</div>";
+      championWrap.appendChild(banner);
+    } else if (state.grandFinalReset && !state.gf2.played) {
+      statusLine.textContent = "Grand Final Reset! Losers bracket champion forced a decisive match.";
+    } else if (state.gf1.played === false && allBracketsResolvedExceptFinal()) {
+      statusLine.textContent = "Grand Final — winners bracket champion vs. losers bracket champion";
+    } else {
+      statusLine.textContent = "Tournament in progress — click “Winner” to advance a match";
+    }
+  }
+
+  function allBracketsResolvedExceptFinal() {
+    return state.gf1.slotA && state.gf1.slotB;
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement("div");
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+})();
+</script>
+</body>
+</html>
