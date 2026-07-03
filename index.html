@@ -305,7 +305,15 @@
     <h2>Set Up the Tournament</h2>
     <div class="player-count-row">
       <label for="player-count">Number of players:</label>
-      <select id="player-count"></select>
+      <select id="player-count">
+        <option value="4">4 players</option>
+        <option value="5">5 players</option>
+        <option value="6">6 players</option>
+        <option value="7">7 players</option>
+        <option value="8" selected>8 players</option>
+        <option value="9">9 players</option>
+        <option value="10">10 players</option>
+      </select>
     </div>
     <div class="player-inputs" id="player-inputs"></div>
     <div class="setup-actions">
@@ -374,13 +382,6 @@
   const startBtn = document.getElementById("start-btn");
   const shuffleNamesBtn = document.getElementById("randomize-names-btn");
 
-  for (let n = 4; n <= 10; n++) {
-    const opt = document.createElement("option");
-    opt.value = n;
-    opt.textContent = n + " players";
-    if (n === 8) opt.selected = true;
-    playerCountSelect.appendChild(opt);
-  }
 
   function renderPlayerInputs() {
     const n = parseInt(playerCountSelect.value, 10);
