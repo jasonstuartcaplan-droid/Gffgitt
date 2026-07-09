@@ -466,9 +466,13 @@
   // Tournament data model
   //
   // Double elimination bracket generation:
-  //  - Players randomized into a winners bracket of the next power of 2 size,
-  //    with byes distributed to fill uneven brackets.
-  //  - Standard "loser drops to losers bracket" structure built round by round.
+  //  - Each round pairs up whoever is left; if that round's player count is
+  //    odd, exactly ONE of them gets a bye (auto-advances with no game),
+  //    rather than padding the whole bracket up to the next power of 2 and
+  //    dumping every resulting bye into round 1.
+  //  - Losers dropping from the winners bracket are merged into a running
+  //    losers-bracket queue, which is reduced the same "at most one bye"
+  //    way each round.
   //  - Grand final: winner of losers bracket must beat winner of winners
   //    bracket TWICE (true double elimination) unless winners-bracket champ
   //    wins the first grand final match, ending it immediately.
@@ -476,26 +480,8 @@
 
   let state = null; // the whole tournament state, rebuilt fresh each tournament
 
-  function nextPowerOf2(n) {
-    let p = 1;
-    while (p < n) p *= 2;
-    return p;
-  }
-
   function buildTournament(playerNames) {
     const shuffled = shuffle(playerNames);
-    const n = shuffled.length;
-    const bracketSize = nextPowerOf2(n);
-    const byes = bracketSize - n;
-
-    // seed slots: null represents a BYE slot
-    const seeds = shuffled.slice();
-    for (let i = 0; i < byes; i++) seeds.push(null);
-
-    // Standard bracket seeding order (1 vs N, 2 vs N-1 style pairing via
-    // recursive bracket seeding) so byes are spread out reasonably.
-    const order = seedOrder(bracketSize);
-    const seededSlots = order.map(idx => seeds[idx]);
 
     const matches = []; // flat list of all matches across the whole tournament
     let matchCounter = 1;
@@ -518,137 +504,126 @@
       return m;
     }
 
-    // ---- Winners bracket ----
-    const totalWRounds = Math.log2(bracketSize);
-    const wRounds = []; // wRounds[roundIndex] = array of matches
-    // Round 0
-    const round0 = [];
-    for (let i = 0; i < bracketSize / 2; i++) {
-      const m = newMatch("W", 0, "Winners Round 1");
-      m.slotA = seededSlots[i * 2] ? { name: seededSlots[i * 2] } : null;
-      m.slotB = seededSlots[i * 2 + 1] ? { name: seededSlots[i * 2 + 1] } : null;
-      round0.push(m);
-    }
-    wRounds.push(round0);
-    for (let r = 1; r < totalWRounds; r++) {
-      const prev = wRounds[r - 1];
+    // Builds one round's worth of matches for a pool of `count` entrants:
+    // floor(count/2) real matches, plus one extra bye match (single slot,
+    // never fed on the other side) if count is odd. Returns the round's
+    // match array; the bye match (if any) is always last.
+    function buildRound(bracket, roundIdx, roundName, count) {
+      const realCount = Math.floor(count / 2);
       const roundMatches = [];
-      const roundName = (r === totalWRounds - 1) ? "Winners Final" : "Winners Round " + (r + 1);
-      for (let i = 0; i < prev.length / 2; i++) {
-        const m = newMatch("W", r, roundName);
-        roundMatches.push(m);
+      for (let i = 0; i < realCount; i++) {
+        roundMatches.push(newMatch(bracket, roundIdx, roundName));
       }
-      // wire prev round winners into this round
-      for (let i = 0; i < prev.length; i++) {
-        const targetMatch = roundMatches[Math.floor(i / 2)];
-        prev[i].feedsWinnerTo = { matchId: targetMatch.id, slot: (i % 2 === 0) ? "A" : "B" };
+      if (count % 2 === 1) {
+        const byeMatch = newMatch(bracket, roundIdx, roundName);
+        byeMatch.isBye = true;
+        roundMatches.push(byeMatch);
       }
+      return roundMatches;
+    }
+
+    // ---- Winners bracket ----
+    const wRounds = [];
+    let entrantCount = shuffled.length;
+    let roundIdx = 0;
+    while (entrantCount > 1) {
+      const isFinal = entrantCount === 2;
+      const roundName = isFinal ? "Winners Final" : "Winners Round " + (roundIdx + 1);
+      const roundMatches = buildRound("W", roundIdx, roundName, entrantCount);
       wRounds.push(roundMatches);
+      entrantCount = roundMatches.length; // each match (real or bye) yields exactly 1 winner
+      roundIdx++;
+    }
+
+    // Seed round 0 directly from the shuffled player list. If it has a bye,
+    // one randomly chosen player sits out round 1 automatically.
+    (function seedRoundZero() {
+      const pool = shuffled.slice();
+      const round0 = wRounds[0];
+      const byeMatch = round0.find(m => m.isBye);
+      let byeName = null;
+      if (byeMatch) {
+        const idx = Math.floor(Math.random() * pool.length);
+        byeName = pool.splice(idx, 1)[0];
+      }
+      const realMatches = round0.filter(m => !m.isBye);
+      for (let i = 0; i < realMatches.length; i++) {
+        realMatches[i].slotA = { name: pool[i * 2] };
+        realMatches[i].slotB = { name: pool[i * 2 + 1] };
+      }
+      if (byeMatch) byeMatch.slotA = { name: byeName };
+    })();
+
+    // Wire winners-round-to-round progression (round 0's players are seeded
+    // directly above; this wires round 1 onward, including any bye matches,
+    // which always receive exactly one feed).
+    for (let r = 1; r < wRounds.length; r++) {
+      const prev = wRounds[r - 1];
+      const curr = wRounds[r];
+      for (let i = 0; i < prev.length; i++) {
+        const target = curr[Math.floor(i / 2)];
+        prev[i].feedsWinnerTo = { matchId: target.id, slot: (i % 2 === 0) ? "A" : "B" };
+      }
     }
 
     // ---- Losers bracket ----
-    // A standard double-elim losers bracket has 2*(totalWRounds - 1) rounds
-    // (for bracketSize a power of 2). Round pairing alternates between:
-    //   - "drop round": losers from a winners round play each other
-    //   - "consolidation round": winners of previous losers round play
-    //     the newly dropped losers from the next winners round
+    // Merge each winners round's real-match losers into a running queue of
+    // losers-bracket entrants, reducing that queue one round at a time (at
+    // most one bye per round, same rule as the winners bracket). Once every
+    // winners round's losers have been merged in, keep reducing (no new
+    // arrivals) until a single losers-bracket champion remains.
     const lRounds = [];
-    const numLRounds = totalWRounds > 1 ? 2 * (totalWRounds - 1) : 0;
+    let lRoundIdx = 0;
+    let pendingSources = []; // [{ match, kind: 'winner' | 'loser' }, ...] awaiting the next LB round
 
-    for (let r = 0; r < numLRounds; r++) {
-      const isDropRound = (r % 2 === 0);
-      let count;
-      if (r === 0) {
-        count = bracketSize / 4;
-      } else if (isDropRound) {
-        // drop round pairs up the previous (consolidation) round's winners
-        // against each other, so the match count halves.
-        count = Math.ceil(lRounds[r - 1].length / 2);
-      } else {
-        // consolidation round keeps the same match count as the drop round
-        // that precedes it (each match there gets one fresh WR loser).
-        count = lRounds[r - 1].length;
-      }
-      if (count < 1) count = 1;
-      const roundName = "Losers Round " + (r + 1);
-      const roundMatches = [];
-      for (let i = 0; i < count; i++) {
-        roundMatches.push(newMatch("L", r, roundName));
+    function runLosersRound() {
+      const total = pendingSources.length;
+      const roundName = "Losers Round " + (lRoundIdx + 1);
+      const roundMatches = buildRound("L", lRoundIdx, roundName, total);
+      for (let i = 0; i < total; i++) {
+        const src = pendingSources[i];
+        const target = roundMatches[Math.floor(i / 2)];
+        const slot = (i % 2 === 0) ? "A" : "B";
+        if (src.kind === "winner") {
+          src.match.feedsWinnerTo = { matchId: target.id, slot };
+        } else {
+          src.match.feedsLoserTo = { matchId: target.id, slot };
+        }
       }
       lRounds.push(roundMatches);
+      pendingSources = roundMatches.map(m => ({ match: m, kind: "winner" }));
+      lRoundIdx++;
     }
 
-    // Wire winners-bracket losers into losers bracket.
-    // Round 0 of winners -> Losers round 0 (paired up, drop round)
-    if (lRounds.length > 0) {
-      const wr0 = wRounds[0];
-      const lr0 = lRounds[0];
-      for (let i = 0; i < wr0.length; i++) {
-        const target = lr0[Math.floor(i / 2)];
-        wr0[i].feedsLoserTo = { matchId: target.id, slot: (i % 2 === 0) ? "A" : "B" };
-      }
+    for (let wr = 0; wr < wRounds.length; wr++) {
+      const newLosers = wRounds[wr].filter(m => !m.isBye);
+      for (const m of newLosers) pendingSources.push({ match: m, kind: "loser" });
+      if (pendingSources.length === 0) continue;
+      runLosersRound();
     }
-
-    // For winners rounds 1..totalWRounds-1, losers feed into the
-    // corresponding losers "consolidation" round as the fresh incoming side.
-    for (let wr = 1; wr < totalWRounds; wr++) {
-      const lRoundIndex = wr * 2 - 1; // consolidation round index in lRounds
-      if (lRoundIndex >= lRounds.length) continue;
-      const winnersLosers = wRounds[wr];
-      const targetRound = lRounds[lRoundIndex];
-      for (let i = 0; i < winnersLosers.length; i++) {
-        const target = targetRound[Math.min(i, targetRound.length - 1)];
-        winnersLosers[i].feedsLoserTo = { matchId: target.id, slot: "B" };
-      }
+    while (pendingSources.length > 1) {
+      runLosersRound();
     }
-
-    // Wire losers bracket internal progression:
-    // drop round winners -> consolidation round slot A
-    for (let r = 0; r < lRounds.length; r++) {
-      const isDropRound = (r % 2 === 0);
-      const roundMatches = lRounds[r];
-      if (r + 1 >= lRounds.length) continue; // last losers round winner goes to final, wired later
-      const nextRound = lRounds[r + 1];
-      if (isDropRound) {
-        // drop round winners feed into consolidation round (same count), slot A
-        for (let i = 0; i < roundMatches.length; i++) {
-          const target = nextRound[Math.min(i, nextRound.length - 1)];
-          roundMatches[i].feedsWinnerTo = { matchId: target.id, slot: "A" };
-        }
-      } else {
-        // consolidation round winners feed into next drop round (halved), slot A or B
-        for (let i = 0; i < roundMatches.length; i++) {
-          const target = nextRound[Math.floor(i / 2)];
-          roundMatches[i].feedsWinnerTo = { matchId: target.id, slot: (i % 2 === 0) ? "A" : "B" };
-        }
-      }
-    }
+    const lbChampionSource = pendingSources[0] || null;
 
     // ---- Grand Final ----
     const gf1 = newMatch("F", 0, "Grand Final");
     const gf2 = newMatch("F", 1, "Grand Final Reset (if necessary)");
-    gf2.isBye = false;
 
     // Winners bracket champion feeds into GF slot A
     const wFinal = wRounds[wRounds.length - 1][0];
     wFinal.feedsWinnerTo = { matchId: gf1.id, slot: "A" };
 
     // Losers bracket champion feeds into GF slot B
-    if (lRounds.length > 0) {
-      const lFinal = lRounds[lRounds.length - 1][0];
-      lFinal.feedsWinnerTo = { matchId: gf1.id, slot: "B" };
-    } else {
-      // Edge case: bracketSize 2 shouldn't really occur since min players is 4,
-      // but guard anyway.
+    if (lbChampionSource) {
+      lbChampionSource.match.feedsWinnerTo = { matchId: gf1.id, slot: "B" };
     }
 
-    gf1.feedsWinnerTo = { matchId: gf2.id, slot: null }; // special-cased in resolveMatch
+    gf1.feedsWinnerTo = { matchId: gf2.id, slot: null }; // special-cased in recordResult
     gf1.feedsLoserTo = null;
 
     const tournamentState = {
       players: shuffled,
-      bracketSize,
-      byes,
       matches,
       wRounds,
       lRounds,
@@ -660,21 +635,6 @@
 
     applyByes(tournamentState);
     return tournamentState;
-  }
-
-  // Recursive standard bracket seeding order, e.g. for 8: [0,7,3,4,1,6,2,5]-ish
-  // pairing that separates top seeds. Since our players are pre-shuffled
-  // randomly, exact seeding position doesn't matter for fairness, but this
-  // spreads BYEs evenly across the bracket instead of clustering them.
-  function seedOrder(size) {
-    if (size === 1) return [0];
-    const half = seedOrder(size / 2);
-    const result = [];
-    for (const idx of half) {
-      result.push(idx);
-      result.push(size - 1 - idx);
-    }
-    return result;
   }
 
   function findMatch(t, id) {
