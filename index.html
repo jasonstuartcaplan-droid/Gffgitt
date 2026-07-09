@@ -416,6 +416,10 @@
     return a;
   }
 
+  function isPowerOfTwo(x) {
+    return x > 0 && (x & (x - 1)) === 0;
+  }
+
   // ---------------------------------------------------------------------
   // Setup screen wiring
   // ---------------------------------------------------------------------
@@ -523,8 +527,23 @@
     }
 
     // ---- Winners bracket ----
+    // If exactly one player sits above an otherwise-clean power-of-2 field
+    // (5 = 4+1, 9 = 8+1), that single extra player waits and plays a real
+    // match directly against that field's champion in the true final,
+    // instead of taking an early bye that would otherwise recur through
+    // several rounds as the shrinking field kept landing on odd numbers.
+    const n = shuffled.length;
+    let waitingPlayer = null;
+    let activePlayers = shuffled;
+    if (!isPowerOfTwo(n) && isPowerOfTwo(n - 1)) {
+      const pool = shuffled.slice();
+      const idx = Math.floor(Math.random() * pool.length);
+      waitingPlayer = pool.splice(idx, 1)[0];
+      activePlayers = pool;
+    }
+
     const wRounds = [];
-    let entrantCount = shuffled.length;
+    let entrantCount = activePlayers.length;
     let roundIdx = 0;
     while (entrantCount > 1) {
       const isFinal = entrantCount === 2;
@@ -535,10 +554,10 @@
       roundIdx++;
     }
 
-    // Seed round 0 directly from the shuffled player list. If it has a bye,
+    // Seed round 0 directly from the active player list. If it has a bye,
     // one randomly chosen player sits out round 1 automatically.
     (function seedRoundZero() {
-      const pool = shuffled.slice();
+      const pool = activePlayers.slice();
       const round0 = wRounds[0];
       const byeMatch = round0.find(m => m.isBye);
       let byeName = null;
@@ -554,9 +573,23 @@
       if (byeMatch) byeMatch.slotA = { name: byeName };
     })();
 
+    // If a player was set aside above, the clean bracket's own final isn't
+    // the true final anymore: relabel it, and append one more round for the
+    // waiting player's first-ever match, against that bracket's champion.
+    if (waitingPlayer) {
+      const lastRound = wRounds[wRounds.length - 1];
+      const relabel = "Winners Round " + wRounds.length;
+      for (const m of lastRound) m.roundName = relabel;
+
+      const finalMatch = newMatch("W", wRounds.length, "Winners Final");
+      finalMatch.slotB = { name: waitingPlayer };
+      wRounds.push([finalMatch]);
+    }
+
     // Wire winners-round-to-round progression (round 0's players are seeded
-    // directly above; this wires round 1 onward, including any bye matches,
-    // which always receive exactly one feed).
+    // directly above; this wires round 1 onward, including any bye matches
+    // and the appended waiting-player final, each of which always receives
+    // exactly one feed).
     for (let r = 1; r < wRounds.length; r++) {
       const prev = wRounds[r - 1];
       const curr = wRounds[r];
